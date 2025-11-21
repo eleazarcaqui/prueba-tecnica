@@ -1,0 +1,47 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: mysql_reto1
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: reto1_db
+      MYSQL_USER: reto_user
+      MYSQL_PASSWORD: reto_pass
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - reto1_network
+
+  python_app:
+    build: .
+    container_name: python_reto1
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src
+      - ./data:/app/data
+      - ./output:/app/output
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: reto1_db
+      MYSQL_USER: reto_user
+      MYSQL_PASSWORD: reto_pass
+    networks:
+      - reto1_network
+    command: python src/main.py
+
+volumes:
+  mysql_data:
+
+networks:
+  reto1_network:
+    driver: bridge
