@@ -1,63 +1,77 @@
+import pandas as pd
 import re
-from email_validator import validate_email, EmailNotValidError
 
-def validar_formato_celular_peru(telefono):
+def normalize_documento(doc):
+    """
+    Normaliza el documento a 8 caracteres con ceros a la izquierda
+    """
+    if pd.isna(doc):
+        return None
+    
+    # Convertir a string y eliminar espacios
+    doc_str = str(doc).strip()
+    
+    # Eliminar puntos decimales si los tiene (ej: 12345678.0)
+    if '.' in doc_str:
+        doc_str = doc_str.split('.')[0]
+    
+    # Eliminar caracteres no numéricos
+    doc_str = re.sub(r'\D', '', doc_str)
+    
+    # Si está vacío después de limpieza, retornar None
+    if not doc_str:
+        return None
+    
+    # Completar con ceros a la izquierda hasta 8 caracteres
+    doc_normalizado = doc_str.zfill(8)
+    
+    # Si tiene más de 8 caracteres, tomar solo los últimos 8
+    if len(doc_normalizado) > 8:
+        doc_normalizado = doc_normalizado[-8:]
+    
+    return doc_normalizado
+
+def validar_celular_peru(telefono):
     """
     Valida que el teléfono sea un celular válido de Perú.
-    Formato: 9 dígitos comenzando con 9
-    Ejemplos válidos: 987654321, 912345678
+    En Perú, los celulares tienen 9 dígitos y empiezan con 9
     """
-    if not telefono or str(telefono).strip() == '':
+    if pd.isna(telefono):
         return False
     
-    telefono_str = str(telefono).strip()
-   
-    telefono_limpio = re.sub(r'[^0-9]', '', telefono_str)
+    # Convertir a string y limpiar
+    tel_str = str(telefono).strip()
     
-    if len(telefono_limpio) == 9 and telefono_limpio[0] == '9':
+    # Eliminar puntos decimales
+    if '.' in tel_str:
+        tel_str = tel_str.split('.')[0]
+    
+    # Eliminar caracteres no numéricos
+    tel_str = re.sub(r'\D', '', tel_str)
+    
+    # Validar que tenga 9 dígitos y empiece con 9
+    if len(tel_str) == 9 and tel_str[0] == '9':
         return True
     
     return False
 
 def validar_email(email):
     """
-    Valida que el correo tenga un formato válido.
+    Valida que el correo tenga un formato válido básico
     """
-    if not email or str(email).strip() == '':
+    if pd.isna(email):
         return False
     
-    try:
-        validate_email(str(email).strip())
+    email_str = str(email).strip().lower()
+    
+    # Si está vacío
+    if not email_str:
+        return False
+    
+    # Patrón básico de validación de email
+    patron = r'^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
+    
+    if re.match(patron, email_str):
         return True
-    except EmailNotValidError:
-        return False
-
-def normalizar_documento(documento):
-    """
-    Normaliza el documento a 8 caracteres con ceros a la izquierda.
-    """
-    if not documento:
-        return None
     
-    doc_str = str(documento).strip()
-    
-    if '.' in doc_str:
-        doc_str = doc_str.split('.')[0]
-    
-    doc_str = re.sub(r'[^0-9]', '', doc_str)
-    
-    if not doc_str:
-        return None
-    return doc_str.zfill(8)
-
-def limpiar_telefono(telefono):
-    """
-    Limpia y normaliza el número de teléfono.
-    """
-    if not telefono:
-        return None
-    
-    telefono_str = str(telefono).strip()
-    telefono_limpio = re.sub(r'[^0-9]', '', telefono_str)
-    
-    return telefono_limpio if telefono_limpio else None
+    return False

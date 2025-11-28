@@ -1,142 +1,93 @@
 import pandas as pd
-from datetime import datetime
 import re
+from datetime import datetime
+from utils.validators import normalize_documento, validar_celular_peru
 
-def normalizar_documento(documento):
-    """Normaliza el documento a 8 caracteres con ceros a la izquierda."""
-    if not documento:
-        return None
-    
-    doc_str = str(documento).strip()
-    if '.' in doc_str:
-        doc_str = doc_str.split('.')[0]
-    
-    doc_str = re.sub(r'[^0-9]', '', doc_str)
-    
-    if not doc_str:
-        return None
-    
-    return doc_str.zfill(8)
-
-def limpiar_telefono(telefono):
-    """Limpia y normaliza el número de teléfono."""
-    if not telefono:
-        return None
-    
-    telefono_str = str(telefono).strip()
-    telefono_limpio = re.sub(r'[^0-9]', '', telefono_str)
-    
-    return telefono_limpio if telefono_limpio else None
-
-def validar_formato_celular_peru(telefono):
+def normalizar_fecha_actualizacion(fecha_str):
     """
-    Valida que el teléfono sea un celular válido de Perú.
-    Formato: 9 dígitos comenzando con 9
+    Convierte formato YYYY-MM a fecha válida YYYY-MM-DD
+    Se asume el día 1 del mes
     """
-    if not telefono or str(telefono).strip() == '':
-        return False
-    
-    telefono_str = str(telefono).strip()
-    telefono_limpio = re.sub(r'[^0-9]', '', telefono_str)
-    
-    if len(telefono_limpio) == 9 and telefono_limpio[0] == '9':
-        return True
-    
-    return False
-
-def normalizar_fecha_mes_año(fecha):
-    """Normaliza fechas que solo tienen mes y año."""
-    if pd.isna(fecha) or fecha == '':
+    if pd.isna(fecha_str):
         return None
     
+    fecha = str(fecha_str).strip()
+    
+    # Si ya tiene el formato completo
+    if re.match(r'\d{4}-\d{2}-\d{2}', fecha):
+        return fecha
+    
+    # Si tiene formato YYYY-MM
+    if re.match(r'\d{4}-\d{2}', fecha):
+        return f"{fecha}-01"
+    
+    # Si tiene formato YYYYMM (sin guiones)
+    if re.match(r'\d{6}', fecha):
+        year = fecha[:4]
+        month = fecha[4:6]
+        return f"{year}-{month}-01"
+    
+    # Intentar parsear y tomar solo año-mes
     try:
-        fecha_str = str(fecha).strip()
-        
-        if '-' in fecha_str and len(fecha_str.split('-')) == 3:
-            return fecha_str
-        
-        if '-' in fecha_str and len(fecha_str.split('-')) == 2:
-            return f"{fecha_str}-01"
-        
-        if len(fecha_str) == 6 and fecha_str.isdigit():
-            año = fecha_str[:4]
-            mes = fecha_str[4:6]
-            return f"{año}-{mes}-01"
-        
-        if isinstance(fecha, (datetime, pd.Timestamp)):
-            return fecha.strftime('%Y-%m-01')
-        
-        try:
-            fecha_obj = pd.to_datetime(fecha)
-            return fecha_obj.strftime('%Y-%m-01')
-        except:
-            pass
-        
-        return None
+        # Intentar varios formatos
+        for formato in ['%Y-%m', '%Y/%m', '%Y%m']:
+            try:
+                fecha_obj = datetime.strptime(fecha, formato)
+                return fecha_obj.strftime('%Y-%m-01')
+            except ValueError:
+                continue
+    except:
+        pass
     
-    except (ValueError, TypeError):
-        return None
+    print(f"Advertencia: No se pudo normalizar la fecha de actualización: {fecha_str}")
+    return None
 
 def procesar_telefono(df):
-    """Procesa y limpia los datos de la pestaña TELEFONOS."""
-    print("\n" + "="*60)
-    print("PROCESANDO PESTAÑA: TELEFONOS")
-    print("="*60)
+    """
+    Procesa y limpia la pestaña TELEFONO según las reglas definidas
+    """
+    print("Procesando pestaña TELEFONO...")
+    print(f"Registros iniciales: {len(df)}")
     
+    # Crear una copia
     df_limpio = df.copy()
-    registros_iniciales = len(df_limpio)
-    print(f"Registros iniciales: {registros_iniciales}")
     
-    print(f"Columnas disponibles: {list(df_limpio.columns)}")
-    
-    # 1. Normalizar DOCUMENTO
-    print("\n1. Normalizando documentos...")
+    # 1. Normalizar DOCUMENTO (8 caracteres con ceros a la izquierda)
     if 'DOCUMENTO' in df_limpio.columns:
-        df_limpio['DOCUMENTO'] = df_limpio['DOCUMENTO'].apply(normalizar_documento)
-        df_limpio = df_limpio[df_limpio['DOCUMENTO'].notna()]
-        print(f"   Registros con documento válido: {len(df_limpio)}")
-    else:
-        print("   ⚠ ADVERTENCIA: No se encontró la columna DOCUMENTO")
-        return pd.DataFrame()
+        df_limpio['DOCUMENTO'] = df_limpio['DOCUMENTO'].apply(normalize_documento)
     
-    # 2. Validar y limpiar TELEFONO
-    print("\n2. Validando teléfonos celulares...")
+    # 2. Filtrar solo CELULARES
+    registros_antes = len(df_limpio)
     
-    telefono_col = None
-    for col in ['TELEFONO', 'TELÉFONO', 'TELEFONOS' 'CELULAR', 'NUMERO', 'NÚMERO']:
-        if col in df_limpio.columns:
-            telefono_col = col
-            break
+    # Verificar si existe columna TIPO
+    if 'TIPO' in df_limpio.columns:
+        # Filtrar por TIPO = 'CELULAR'
+        df_limpio = df_limpio[df_limpio['TIPO'].str.upper().str.strip() == 'CELULAR']
+        print(f"  - Registros no celulares eliminados (por TIPO): {registros_antes - len(df_limpio)}")
     
-    if not telefono_col:
-        print("   ⚠ ADVERTENCIA: No se encontró columna de teléfono")
-        return pd.DataFrame()
+    # 3. Validar formato de teléfono celular peruano
+    if 'TELEFONO' in df_limpio.columns:
+        registros_antes = len(df_limpio)
+        df_limpio['TELEFONO_VALIDO'] = df_limpio['TELEFONO'].apply(validar_celular_peru)
+        df_limpio = df_limpio[df_limpio['TELEFONO_VALIDO'] == True]
+        df_limpio = df_limpio.drop(columns=['TELEFONO_VALIDO'])
+        
+        registros_eliminados = registros_antes - len(df_limpio)
+        if registros_eliminados > 0:
+            print(f"  - Registros con teléfono inválido eliminados: {registros_eliminados}")
     
-    df_limpio['TELEFONO'] = df_limpio[telefono_col].apply(limpiar_telefono)
-    df_limpio['es_celular_valido'] = df_limpio['TELEFONO'].apply(validar_formato_celular_peru)
-    
-    celulares_validos = df_limpio['es_celular_valido'].sum()
-    celulares_invalidos = len(df_limpio) - celulares_validos
-    
-    print(f"   Celulares válidos: {celulares_validos}")
-    print(f"   Celulares inválidos (eliminados): {celulares_invalidos}")
-    
-    df_limpio = df_limpio[df_limpio['es_celular_valido'] == True]
-    df_limpio = df_limpio.drop(columns=['es_celular_valido'])
-    
-    # 3. Normalizar FECHA_ACTUALIZACION
-    print("\n3. Normalizando fecha de actualización...")
+    # 4. Normalizar FECHA_ACTUALIZACION
     if 'FECHA_ACTUALIZACION' in df_limpio.columns:
-        df_limpio['FECHA_ACTUALIZACION'] = df_limpio['FECHA_ACTUALIZACION'].apply(normalizar_fecha_mes_año)
-        fechas_validas = df_limpio['FECHA_ACTUALIZACION'].notna().sum()
-        print(f"   Fechas procesadas: {fechas_validas}")
-    else:
-        print("   ⚠ ADVERTENCIA: No se encontró columna FECHA_ACTUALIZACION")
+        df_limpio['FECHA_ACTUALIZACION'] = df_limpio['FECHA_ACTUALIZACION'].apply(
+            normalizar_fecha_actualizacion
+        )
+        # Eliminar registros con fechas inválidas
+        registros_antes = len(df_limpio)
+        df_limpio = df_limpio[df_limpio['FECHA_ACTUALIZACION'].notna()]
+        registros_eliminados = registros_antes - len(df_limpio)
+        if registros_eliminados > 0:
+            print(f"  - Registros con fecha de actualización inválida eliminados: {registros_eliminados}")
     
-    registros_finales = len(df_limpio)
-    print(f"\n✓ Procesamiento completado")
-    print(f"  Registros iniciales: {registros_iniciales}")
-    print(f"  Registros finales: {registros_finales}")
-    print(f"  Registros eliminados: {registros_iniciales - registros_finales}")
+    print(f"Registros finales TELEFONO: {len(df_limpio)}")
     
     return df_limpio

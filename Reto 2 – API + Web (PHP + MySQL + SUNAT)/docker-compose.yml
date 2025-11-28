@@ -1,0 +1,31 @@
+services:
+
+  php-apache:
+    build: .
+    container_name: php_reto2
+    ports:
+      - "8081:80"
+    volumes:
+      - ./:/var/www/html
+    environment:
+      DB_HOST: mysql_reto1
+      DB_PORT: 3306
+      DB_USER: reto_user
+      DB_PASSWORD: reto_pass
+      DB_NAME: reto1_db
+      API_KEY: mi_clave_secreta_2025
+    networks:
+      - reto1_network
+    depends_on:
+      - dummy_mysql
+
+  dummy_mysql:
+    image: alpine
+    command: ["echo", "usando mysql del reto 1"]
+    networks:
+      - reto1_network
+
+networks:
+  reto1_network:
+    external: true
+    name: reto1procesodeexcelamysqlpython_reto1_network
